@@ -59,7 +59,10 @@ def upload_visual(source: str, destination: Path) -> Visual:
     path = Path(source)
     if path.stat().st_size > MAX_BYTES:
         raise ValueError("Each image must be smaller than 15 MB.")
-    save_image(path.read_bytes(), destination)
+    try:
+        save_image(path.read_bytes(), destination)
+    except (OSError, Image.DecompressionBombError) as exc:
+        raise ValueError(f"Could not open {path.name}. Use a valid JPEG, PNG or WebP under 32 megapixels.") from exc
     return Visual(destination, path.name, "User upload", "Provided by user", "", "")
 
 
@@ -71,8 +74,20 @@ def search_commons(query: str) -> list[dict]:
               "iiextmetadatafilter": "Artist|LicenseShortName|LicenseUrl|ObjectName"}
     response = httpx.get("https://commons.wikimedia.org/w/api.php", params=params, headers=HEADERS, timeout=20)
     response.raise_for_status()
-    pages = response.json().get("query", {}).get("pages", {}).values()
+    payload = response.json()
+    if "error" in payload:
+        # A temporary API error can arrive with HTTP 200. Never cache it as an empty search.
+        raise ValueError("Commons search is unavailable.")
+    pages = payload.get("query", {}).get("pages", {}).values()
     return sorted(pages, key=lambda item: item.get("index", 0))
+
+
+def search_results(queries):
+    for query in queries:
+        try:
+            yield from search_commons(query)
+        except (httpx.HTTPError, ValueError) as exc:
+            raise ValueError("Wikimedia Commons could not complete the image search. Try again later or upload your own images.") from exc
 
 
 def commons_visual(query: str, destination: Path, used: set[str]) -> Visual:
@@ -80,9 +95,8 @@ def commons_visual(query: str, destination: Path, used: set[str]) -> Visual:
     # A broader noun search helps when a generated shot description is too specific.
     queries = list(dict.fromkeys([query, " ".join(query.split()[:1])]))
     with httpx.Client(headers=HEADERS, timeout=20, follow_redirects=False) as client:
-        pages = (page for search in queries for page in search_commons(search))
         attempts = 0
-        for page in pages:
+        for page in search_results(queries):
             info = next(iter(page.get("imageinfo", [])), {})
             meta = info.get("extmetadata", {})
             value = lambda key: clean_text(str(meta.get(key, {}).get("value", "")))

@@ -71,6 +71,8 @@ The first AI-motion run also downloads roughly 6 GB of video weights and 19 GB o
 
 ## Deploy to Hugging Face
 
+The deployment check verifies the runtime files and compiles the Python sources before upload. When adding a Python module or asset, include it in `scripts/deploy.py`. If the script model fails to load at startup, the editor, example, narration and photo exports remain available. A successful restart restores AI writing.
+
 ```sh
 .venv/bin/python scripts/deploy.py --check
 .venv/bin/hf auth login
@@ -102,7 +104,11 @@ Free ZeroGPU hosting requires an eligible personal account with verified email a
 
 Tests cover malformed model responses, bounded correction, revision acceptance, speech-cache invalidation, timing mismatch rejection, image validation, licensing filters, caption timestamps, failed-job cleanup, and actual FFmpeg exports. Timed exports check 30/45/60-second output, subtitle retiming, preserved audio pitch and the final spoken audio. Offline AI-motion tests use synthetic moving frames; an actual hosted model generation is a separate smoke test.
 
-With Playwright Chromium installed, run `.venv/bin/python tests/check_editor_jobs.py` to exercise edits during queued jobs and the complete revision and download flow in a local browser. The script accepts `PLAYWRIGHT_EXECUTABLE_PATH` for an existing Chrome installation. [November 2026 code review](docs/code-review-2026-11-18.md)
+Suggested revisions use a unique number for each original scene. The app preserves scene order, headings and image searches and rejects suggestions with missing, duplicate or unknown scene numbers.
+
+With Playwright Chromium installed, run `.venv/bin/python tests/check_editor_jobs.py` to exercise edits during queued jobs and the revision and download flow in a local browser. Run `.venv/bin/python tests/check_scrolling.py` against the public Space to check scrolling, uploads and motion controls without generating a video. Both scripts accept `PLAYWRIGHT_EXECUTABLE_PATH` for an existing Chrome installation.
+
+[December 2026 audit](docs/code-review-2026-12-12.md) · [November 2026 code review](docs/code-review-2026-11-18.md)
 
 `STORYCUT_MODEL` and `STORYCUT_MODEL_REVISION` can select another compatible Transformers model. The default text and speech models use pinned revisions. The Hugging Face builder supplies its exact ZeroGPU SDK version. Local development pins the tested SDK in `requirements-dev.txt`. `STORYCUT_DEVICE` overrides local device selection. `PORT` changes the local listening port.
 

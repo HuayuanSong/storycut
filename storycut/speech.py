@@ -56,10 +56,12 @@ def synthesize(text: str, voice: str) -> tuple[np.ndarray, int, tuple[tuple[floa
             raise ValueError("Speech generation returned invalid audio. Please try again.")
         duration = len(samples) / sample_rate
         captions.append((elapsed, elapsed + duration, phrase))
-        pieces.extend((samples, np.zeros(round(sample_rate * 0.12), dtype=np.float32)))
         elapsed += duration + 0.12
-    if not pieces or elapsed > 40:
-        raise ValueError("This scene is too long. Shorten its narration and try again.")
+        if elapsed > 40:
+            raise ValueError("This scene is too long. Shorten its narration and try again.")
+        pieces.extend((samples, np.zeros(round(sample_rate * 0.12), dtype=np.float32)))
+    if not pieces:
+        raise ValueError("Enter narration for each scene.")
     audio = np.concatenate(pieces)
     audio.setflags(write=False)
     return audio, sample_rate, tuple(captions)

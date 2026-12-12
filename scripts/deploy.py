@@ -9,8 +9,27 @@ from huggingface_hub.errors import RepositoryNotFoundError
 
 ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / ".cache/deployment.json"
-UPLOADS = ["app.py", "storycut/*.py", "assets/*", "README.md", "LICENSE", "requirements.txt", "packages.txt",
-           "docs/code-review-*.md"]
+REQUIRED = (
+    "app.py", "README.md", "LICENSE", "requirements.txt", "packages.txt",
+    "assets/style.css", "assets/Figtree.ttf", "assets/FONT-LICENSE.txt",
+    "assets/resize-embed.js", "assets/editor-jobs.js",
+    "storycut/__init__.py", "storycut/download.py", "storycut/media.py",
+    "storycut/models.py", "storycut/motion.py", "storycut/render.py",
+    "storycut/speech.py", "storycut/storyboard.py", "storycut/timing.py",
+)
+UPLOADS = [*REQUIRED, "docs/code-review-*.md"]
+
+
+def validate_files(root: Path):
+    for name in REQUIRED:
+        path = root / name
+        if not path.is_file() or not path.stat().st_size:
+            raise SystemExit(f"Required deployment file is missing or empty: {name}")
+        if path.suffix == ".py":
+            compile(path.read_bytes(), name, "exec")
+    for path in (root / "storycut").glob("*.py"):
+        if path.relative_to(root).as_posix() not in REQUIRED:
+            raise SystemExit(f"Add {path.name} to the deployment manifest before publishing.")
 
 
 def main():
@@ -20,10 +39,7 @@ def main():
     args = parser.parse_args()
     if not args.name or any(char not in "abcdefghijklmnopqrstuvwxyz0123456789-" for char in args.name):
         parser.error("Use a lowercase Space name with letters, numbers, and hyphens.")
-    for name in ("app.py", "requirements.txt", "packages.txt", "README.md", "LICENSE",
-                 "assets/style.css", "assets/Figtree.ttf", "assets/resize-embed.js", "assets/editor-jobs.js"):
-        if not (ROOT / name).is_file():
-            raise SystemExit(f"Required deployment file is missing: {name}")
+    validate_files(ROOT)
     if args.check:
         print("Deployment files present. Target: Gradio / ZeroGPU (zero-a10g). No paid fallback.")
         print("Uploaded paths:", ", ".join(UPLOADS))

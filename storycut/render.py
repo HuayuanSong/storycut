@@ -24,6 +24,10 @@ OUTPUTS = ROOT / "outputs"
 FORMATS = {"Portrait · 9:16": (720, 1280), "Landscape · 16:9": (1280, 720)}
 
 
+class MotionError(RuntimeError):
+    """Only errors from the optional motion stage should suggest disabling it."""
+
+
 def font(size: int, bold: bool = False):
     face = ImageFont.truetype(str(ROOT / "assets/Figtree.ttf"), size)
     face.set_variation_by_axes([700 if bold else 400])
@@ -148,8 +152,11 @@ def render_storyboard(board: Storyboard, voice: str, aspect: str, uploads: list[
             if ai_motion:
                 progress(0.3 + (index + 0.1) / len(board.scenes) * 0.65,
                          f"Scene {index+1}/{len(board.scenes)} · generating AI motion (GPU queue may apply)")
-                details = make_motion_clip(visual.path, scene, (width, height),
-                                           job / f"{prefix}-motion.mp4", secrets.randbelow(2**31))
+                try:
+                    details = make_motion_clip(visual.path, scene, (width, height),
+                                               job / f"{prefix}-motion.mp4", secrets.randbelow(2**31))
+                except Exception as exc:
+                    raise MotionError(str(exc)) from exc
                 motion_details.append(details)
                 arguments = ["-i", f"{prefix}-motion.mp4", "-i", f"{prefix}.wav"]
                 # Play each short generated shot once, adapting its speed to the narration.

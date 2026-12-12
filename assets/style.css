@@ -14,6 +14,11 @@ body { background: #f6f5ef; }
 .steps { display: flex; flex-wrap: wrap; gap: 23px; align-items: center; margin-top: 30px; font-size: 14px; font-weight: 550; }
 .steps b { color: #8e9c80; font-weight: 400; }
 #workspace { background: #fffef9; border: 1px solid #d9dfce; border-radius: 20px; overflow: hidden; }
+/* On narrow screens Gradio can mount the tabs before the introductory HTML.
+   Reserve its measured space only until that component joins the layout. */
+@media (max-width: 650px) {
+    #masthead + #workspace { margin-top: 23rem !important; }
+}
 #workspace > .tab-nav { padding: 8px 16px 0; background: #f0f1e8; }
 #workspace > .tabitem { padding: 27px; border: none; }
 .tab-nav button { font-size: 15px !important; padding: 14px 19px !important; }

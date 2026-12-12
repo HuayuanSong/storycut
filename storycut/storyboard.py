@@ -49,15 +49,22 @@ class Storyboard(BaseModel):
         return [[s.heading, s.narration, s.visual_query] for s in self.scenes]
 
 
-def parse_generation(text: str) -> Storyboard:
+def json_object(text: str) -> dict:
     """Accept a JSON object, including one inside a model's Markdown fence."""
     start = text.find("{")
     if start == -1:
         raise ValueError("The model did not return a storyboard. Please try again.")
     try:
         payload, _ = json.JSONDecoder().raw_decode(text[start:])
-        return Storyboard.model_validate(payload)
+        return payload
     except (ValueError, TypeError) as exc:
+        raise ValueError("The model returned an invalid storyboard. Please try again.") from exc
+
+
+def parse_generation(text: str) -> Storyboard:
+    try:
+        return Storyboard.model_validate(json_object(text))
+    except ValueError as exc:
         raise ValueError("The model returned an invalid storyboard. Please try again.") from exc
 
 

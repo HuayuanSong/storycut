@@ -46,7 +46,12 @@ def check_scrolling(browser, width, height):
         reach_render()
         app.get_by_text("Use your own images · optional", exact=True).click()
         reach_render()
-        app.get_by_role("checkbox", name="Animate images with AI", exact=False).check()
+        motion = app.get_by_role("checkbox", name="Animate images with AI", exact=False)
+        # Click the visible label so a parent-frame scroll cannot shift the
+        # 16px checkbox out from under the pointer between browser frames.
+        app.get_by_text("Animate images with AI · experimental", exact=True).click()
+        expect(motion).to_be_checked()
+        expect(app.get_by_text("LTX-Video creates about", exact=False)).to_be_visible()
         reach_render()
         select_tab("01 · Start with an idea")
         select_tab("02 · Shape your story")

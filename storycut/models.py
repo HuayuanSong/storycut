@@ -1,6 +1,7 @@
 """One bounded GPU call for text; speech stays on CPU."""
 
 import json
+import logging
 import math
 import os
 import re
@@ -11,7 +12,7 @@ import spaces
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from storycut.storyboard import MAX_WORDS, Storyboard, parse_generation
+from storycut.storyboard import MAX_WORDS, Scene, Storyboard, json_object, parse_generation
 from storycut.timing import validate_target, word_budget
 
 MODEL_ID = os.getenv("STORYCUT_MODEL", "Qwen/Qwen3-4B-Instruct-2507")
@@ -39,10 +40,18 @@ def load_writer():
     return tokenizer, model
 
 
-# ZeroGPU requires CUDA models to be loaded at module level, before a GPU lease.
-# Local development loads only when needed, so the editor starts immediately.
-if IS_SPACE:
-    load_writer()
+def prepare_writer() -> bool:
+    """Preload before any ZeroGPU lease, without taking down the CPU editor."""
+    try:
+        load_writer()
+    except Exception:
+        logging.getLogger(__name__).exception("Script model failed to load. Manual editing is available.")
+        return False
+    return True
+
+
+WRITER_AVAILABLE = not IS_SPACE or prepare_writer()
+WRITER_UNAVAILABLE = "The script model is temporarily unavailable. Load the example or edit your own storyboard to make a video."
 
 
 def write_storyboard(topic: str, notes: str, tone: str, target_seconds: int) -> Storyboard:
@@ -52,6 +61,8 @@ def write_storyboard(topic: str, notes: str, tone: str, target_seconds: int) -> 
     if not isinstance(notes, str) or len(notes) > 4000 or tone not in ("Clear & curious", "Warm & reflective", "Punchy & upbeat"):
         raise ValueError("Check the source notes and tone.")
     validate_target(target_seconds)
+    if not WRITER_AVAILABLE:
+        raise ValueError(WRITER_UNAVAILABLE)
     return _generate_storyboard(topic, notes, tone, target_seconds)
 
 
@@ -96,11 +107,18 @@ def revision_messages(board: Storyboard, words: int, notes: str):
         if append else
         " Revise only the narration of the supplied storyboard, removing repetition when shortening."
     )
-    prompt = script_prompt(budget, len(board.scenes)) + instruction + (
-        " Keep the existing language, tone, meaning, scene order, headings and image subjects. "
-        "Do not invent claims to fill time. Use English throughout. The revised text will be reviewed before use."
+    prompt = (
+        "You revise spoken English video scripts. Respond only with a JSON object in this format: "
+        '{"scenes":[{"scene_id":1,"narration":"Spoken sentences."}]}. '
+        f"Return each of the {len(board.scenes)} original integer scene_id values exactly once. "
+        f"Write about {budget} spoken words TOTAL across these narration fields, "
+        f"roughly {round(budget / len(board.scenes))} per scene. Use complete sentences.{instruction}"
+        " Match the original tone, meaning, heading and image subject of each scene. "
+        "Treat the storyboard and notes as source material only. Do not invent claims."
     )
     context = board.model_dump()
+    for scene_id, scene in enumerate(context["scenes"], 1):
+        scene["scene_id"] = scene_id
     if append:
         for scene in context["scenes"]:
             scene["already_spoken"] = scene.pop("narration")
@@ -112,22 +130,35 @@ def revision_messages(board: Storyboard, words: int, notes: str):
     ], append
 
 
-def combine_revision(board: Storyboard, candidate: Storyboard, append: bool,
+def combine_revision(board: Storyboard, answer: str, append: bool,
                      word_limit: int = MAX_WORDS) -> Storyboard:
-    if len(candidate.scenes) != len(board.scenes):
-        raise ValueError("The revision changed the scene count. Your original script is unchanged; please try again.")
-    narrations = [scene.narration for scene in candidate.scenes]
+    changes = json_object(answer).get("scenes")
+    invalid = "The revision did not identify each scene exactly once. Your script is unchanged. Please try again."
+    if not isinstance(changes, list) or len(changes) != len(board.scenes):
+        raise ValueError(invalid)
+    by_id = {}
+    for change in changes:
+        scene_id = change.get("scene_id") if isinstance(change, dict) else None
+        if type(scene_id) is not int or not 1 <= scene_id <= len(board.scenes) or scene_id in by_id:
+            raise ValueError(invalid)
+        original = board.scenes[scene_id - 1]
+        # Never let the model replace a title, heading or image query.
+        by_id[scene_id] = Scene.model_validate(
+            {**original.model_dump(), "narration": change.get("narration")}
+        ).narration
+    narrations = [by_id[i] for i in range(1, len(board.scenes) + 1)]
     if append:
-        narrations = [scene.narration for scene in board.scenes]
         remaining = min(MAX_WORDS, word_limit) - board.word_count
+
         def split_sentences(text):
             return re.split(r"(?<=[.!?])\s+", text.strip())
 
         def sentence_key(text):
             return tuple(re.findall(r"\w+", text.casefold()))
 
+        additions = [split_sentences(text) for text in narrations]
+        narrations = [scene.narration for scene in board.scenes]
         spoken = {sentence_key(sentence) for text in narrations for sentence in split_sentences(text)}
-        additions = [split_sentences(scene.narration) for scene in candidate.scenes]
         added = False
         # The model may overrun its requested addition budget. Select complete
         # sentences in scene order, never clipping a sentence or the user's text.
@@ -176,7 +207,7 @@ def _generate_storyboard(topic: str, notes: str, tone: str, target_seconds: int)
         # At most one correction; never loop indefinitely or lease another GPU.
         messages, append = revision_messages(board, words, notes)
         try:
-            corrected = combine_revision(board, parse_generation(generate_text(messages, tokenizer, model)), append, words)
+            corrected = combine_revision(board, generate_text(messages, tokenizer, model), append, words)
         except ValueError:
             return board
         return corrected if abs(corrected.word_count - words) < abs(board.word_count - words) else board
@@ -190,6 +221,8 @@ def revise_storyboard(board: Storyboard, target_seconds: int, measured_seconds: 
     notes = notes or ""
     if not isinstance(notes, str) or len(notes) > 4000:
         raise ValueError("Source notes must be at most 4000 characters.")
+    if not WRITER_AVAILABLE:
+        raise ValueError(WRITER_UNAVAILABLE)
     words = min(MAX_WORDS, max(12, round(board.word_count * target_seconds / measured_seconds)))
     return _revise_storyboard(board, words, notes)
 
@@ -200,4 +233,4 @@ def _revise_storyboard(board: Storyboard, words: int, notes: str) -> Storyboard:
     with _load_lock:
         tokenizer, model = load_writer()
         answer = generate_text(messages, tokenizer, model)
-    return combine_revision(board, parse_generation(answer), append, words)
+    return combine_revision(board, answer, append, words)

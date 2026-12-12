@@ -8,6 +8,14 @@ import os
 import httpx
 
 _lock = Lock()
+VOICE_SHA256 = "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d"
+
+
+def valid_voice_bank(path: Path) -> bool:
+    if not path.is_file() or path.stat().st_size > 40_000_000:
+        return False
+    with path.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest() == VOICE_SHA256
 
 
 def cached_release(filename: str) -> Path:
@@ -17,7 +25,7 @@ def cached_release(filename: str) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     path = root / filename
     with _lock:
-        if not path.exists():
+        if not valid_voice_bank(path):
             url = f"https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/{filename}"
             temporary = path.with_suffix(".part")
             try:
@@ -30,8 +38,7 @@ def cached_release(filename: str) -> Path:
                             if total > 40_000_000:
                                 raise ValueError("Unexpected model asset size.")
                             output.write(block)
-                expected = "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d"
-                if hashlib.sha256(temporary.read_bytes()).hexdigest() != expected:
+                if not valid_voice_bank(temporary):
                     raise ValueError("The downloaded voice bank failed its integrity check.")
                 temporary.replace(path)
             finally:

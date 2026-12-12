@@ -11,9 +11,9 @@ import time
 import gradio as gr
 from pydantic import ValidationError
 
-from storycut.models import IS_SPACE, revise_storyboard, write_storyboard
+from storycut.models import IS_SPACE, WRITER_AVAILABLE, WRITER_UNAVAILABLE, revise_storyboard, write_storyboard
 from storycut.motion import prepare_motion
-from storycut.render import FORMATS, OUTPUTS, clean_old_exports, render_storyboard
+from storycut.render import FORMATS, OUTPUTS, MotionError, clean_old_exports, render_storyboard
 from storycut.speech import VOICES, measure_narration
 from storycut.storyboard import EXAMPLE, MAX_WORDS, from_editor
 from storycut.timing import DurationMismatch, LENGTHS, plan_timing, validate_target, word_budget
@@ -112,6 +112,8 @@ def revision_key(board, voice, seconds):
 
 def suggest_revision(title, rows, voice, seconds, notes, progress=gr.Progress()):
     try:
+        if not WRITER_AVAILABLE:
+            raise ValueError(WRITER_UNAVAILABLE)
         validate_target(seconds)
         board = from_editor(title, rows)
         progress(0, desc="Measuring your script before revising it")
@@ -138,6 +140,8 @@ def accept_revision(title, rows, voice, seconds, revision):
 
 
 def make_video(title, rows, voice, aspect, uploads, ai_motion=False, target_seconds=30, progress=gr.Progress()):
+    if ai_motion and not MOTION_AVAILABLE:
+        raise gr.Error("AI motion is temporarily unavailable. Turn it off to make a photo video.")
     try:
         board = from_editor(title, rows)
         video, bundle, gallery, stats = render_storyboard(
@@ -150,11 +154,12 @@ def make_video(title, rows, voice, aspect, uploads, ai_motion=False, target_seco
         raise gr.Error(f"Check the storyboard: every scene needs a heading, narration, and image search. Keep it to {MAX_WORDS} spoken words or fewer.") from exc
     except ValueError as exc:
         raise gr.Error(str(exc)) from exc
+    except MotionError as exc:
+        logger.exception("AI motion failed")
+        raise gr.Error("AI motion could not finish. The GPU may be busy or your daily allowance may be exhausted. Try later, or turn off AI motion to make a photo video.") from exc
     except Exception as exc:
         logger.exception("Video render failed")
-        if ai_motion:
-            raise gr.Error("AI motion could not finish. The GPU may be busy or your daily allowance may be exhausted. Try later, or turn off AI motion to make a photo video.") from exc
-        raise gr.Error("The video could not be completed. Please retry, or use your own images if image search is unavailable.") from exc
+        raise gr.Error("The video could not be completed. Please retry in a moment.") from exc
     info = (f"**Your video is ready.** {stats['duration_seconds']:.0f} seconds · "
             f"{target_seconds}-second target · "
             f"{len(board.scenes)} scenes · rendered in {stats['render_seconds']:.0f}s. "
@@ -186,7 +191,9 @@ def build_app():
                             seconds = gr.Radio(list(LENGTHS), value=30, label="Target length · seconds")
                         with gr.Accordion("Add source notes · optional", open=False):
                             notes = gr.Textbox(label="Facts you want the script to use", elem_id="source-notes", placeholder="Paste a few notes or an excerpt you have permission to use. Links alone are not fetched.", lines=4)
-                        write = gr.Button("Write my storyboard  →", variant="primary", size="lg")
+                        if not WRITER_AVAILABLE:
+                            gr.Markdown(WRITER_UNAVAILABLE)
+                        write = gr.Button("Write my storyboard  →", variant="primary", size="lg", interactive=WRITER_AVAILABLE)
                         write_feedback = gr.HTML("", elem_id="storyboard-progress", elem_classes="job-feedback")
                         example = gr.Button("Explore with an example", variant="secondary")
                     with gr.Column(scale=2, min_width=280):
@@ -209,7 +216,7 @@ def build_app():
                 length_status = gr.Markdown("Check the narration length to hear your script and see whether it fits.")
                 with gr.Row():
                     check = gr.Button("Check narration length", variant="secondary")
-                    revise = gr.Button("Revise script to fit", variant="secondary", interactive=False)
+                    revise = gr.Button("Revise script to fit", variant="secondary", interactive=False, visible=WRITER_AVAILABLE)
                 length_feedback = gr.HTML("", elem_classes="job-feedback")
                 revision_feedback = gr.HTML("", elem_classes="job-feedback")
                 narration = gr.Audio(label="Narration preview · before pacing adjustments", type="filepath", interactive=False, visible=False)
@@ -221,7 +228,8 @@ def build_app():
                     with gr.Row():
                         accept = gr.Button("Use this revision", variant="primary")
                         discard = gr.Button("Keep my current script", variant="secondary")
-                gr.Markdown("Checking narration uses no GPU. A suggested revision uses the script model and stays separate until you accept it.")
+                gr.Markdown("Checking narration uses no GPU. A suggested revision uses the script model and stays separate until you accept it."
+                            if WRITER_AVAILABLE else WRITER_UNAVAILABLE)
                 with gr.Accordion("Use your own images · optional", open=False):
                     uploads = gr.File(label="One image for each scene, in scene order", file_count="multiple", file_types=[".jpg", ".jpeg", ".png", ".webp"], type="filepath")
                     gr.Markdown("Leave this empty to search Wikimedia Commons. Upload images you have permission to use.")
