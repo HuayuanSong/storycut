@@ -39,6 +39,8 @@ flowchart TD
     Q --> V[Validate JSON and word budget · at most one correction]
     V --> E[User edits headings, narration and image searches]
     E --> I[Wikimedia Commons API or uploaded images]
+    I -. Search still busy after retry .-> O[Openverse index of Commons photos]
+    O -. File IDs for verification .-> I
     E --> K[Kokoro 82M ONNX · CPU narration]
     I --> P[Pillow · crop images and draw overlays]
     I --> L[Optional LTX-Video 2B distilled · ZeroGPU]
@@ -87,7 +89,7 @@ Free ZeroGPU hosting requires an eligible personal account with verified email a
 
 - English narration, 2–6 editable scenes, at most 220 spoken words, 720p portrait or landscape at 24 fps. The initial word budget estimates Kokoro's speaking pace; real audio determines whether the script fits. Accepted scripts fit the chosen length within 0.25 seconds of scene-frame rounding. A script that cannot fit with modest pacing changes must be revised or given another target; it is never silently exported at a substantially different length.
 - Photo mode adds gentle zoom. Optional AI motion generates 97 frames at 24 fps per scene (about four seconds), at 512×288 or 288×512, then adjusts playback to the narration and upscales to the 720p export. This is not native 720p generation. It can change image details and is labelled as AI-generated in the video. It does not include music, stock-video search, or video uploads.
-- Automatic visuals come from Wikimedia Commons. Search tries a broader subject when necessary and selects public-domain, CC0, or CC BY images. Results are illustrative and need visual review. Upload one JPEG/PNG/WebP per scene to control the images.
+- Automatic visuals come from Wikimedia Commons. If its full-text search reports overload twice, Storycut sends the scene’s image search terms to [Openverse](https://api.openverse.org/v1/) to find Commons file IDs. Storycut checks each file’s metadata with Commons and downloads only from Wikimedia. It can also try a broader subject. Only public-domain, CC0, or CC BY images qualify. Results are illustrative and need visual review. Upload one JPEG/PNG/WebP per scene to control the images.
 - Source notes are optional pasted text; URLs are not fetched. The script is a draft, not a fact-checked report.
 - Captions align to short generated speech chunks, not individual words, and follow any tempo adjustment. Re-rendering edited scenes does not call the LLM. Drafting may make one correction pass within its existing GPU lease; requesting a suggested revision uses a separate bounded call. A suggested revision can still need editing, so its actual narration length is measured and shown before acceptance.
 - Speech is cached for up to 16 scene/voice combinations in memory, so checking length and then rendering usually reuses the same audio. Changing narration or narrator generates fresh speech. The listening preview uses natural pacing; the final export applies the indicated timing adjustments. Every bundle includes `timing.json` with the target, measured narration, tempo and scene timings.

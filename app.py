@@ -24,7 +24,7 @@ ASSETS = ROOT / "assets"
 MOTION_AVAILABLE = prepare_motion() if IS_SPACE else True
 SCENE_HEADERS = ["On-screen heading", "Spoken narration", "Image search"]
 REVISION_HEADERS = ["Scene", "Suggested narration"]
-EXAMPLE_MESSAGE = "This example uses a prewritten script. A new export will use your uploads or photos from Wikimedia Commons."
+EXAMPLE_MESSAGE = "This example uses a prewritten script. You can edit each scene before making your video."
 
 
 def editor_job(name, button, feedback, message, fn, inputs, staged, outputs, *, lane=None):
@@ -241,9 +241,10 @@ def build_app():
                         discard = gr.Button("Keep my current script", variant="secondary")
                 gr.Markdown("Checking the length uses no GPU time. Revising uses the script model. You can review changes before accepting them."
                             if WRITER_AVAILABLE else WRITER_UNAVAILABLE)
+                gr.Markdown("Photos come from Wikimedia Commons. If its search stays busy, Storycut sends the image search terms to Openverse to find Commons files.")
                 with gr.Accordion("Use your own images · optional", open=False):
                     uploads = gr.File(label="One image for each scene, in scene order", file_count="multiple", file_types=[".jpg", ".jpeg", ".png", ".webp"], type="filepath")
-                    gr.Markdown("Leave this empty to search Wikimedia Commons. Upload images you have permission to use.")
+                    gr.Markdown("Upload images you have permission to use, or leave this empty for Wikimedia Commons.")
                 ai_motion = gr.Checkbox(value=False, label="Animate images with AI · experimental",
                                         interactive=MOTION_AVAILABLE,
                                         info="Generate moving footage from each image and its storyboard text. Slower; uses your free GPU allowance.")
