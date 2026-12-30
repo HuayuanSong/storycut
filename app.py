@@ -19,11 +19,12 @@ from storycut.storyboard import EXAMPLE, MAX_WORDS, from_editor
 from storycut.timing import DurationMismatch, LENGTHS, plan_timing, validate_target, word_budget
 
 logger = logging.getLogger(__name__)
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).resolve().parent
+ASSETS = ROOT / "assets"
 MOTION_AVAILABLE = prepare_motion() if IS_SPACE else True
 SCENE_HEADERS = ["On-screen heading", "Spoken narration", "Image search"]
 REVISION_HEADERS = ["Scene", "Suggested narration"]
-EXAMPLE_MESSAGE = "Example storyboard loaded. This is a prewritten demo; edit it or generate your own."
+EXAMPLE_MESSAGE = "This example uses a prewritten script. A new export will use your uploads or photos from Wikimedia Commons."
 
 
 def editor_job(name, button, feedback, message, fn, inputs, staged, outputs, *, lane=None):
@@ -170,49 +171,59 @@ def make_video(title, rows, voice, aspect, uploads, ai_motion=False, target_seco
 
 
 def build_app():
-    with gr.Blocks(title="Storycut · An idea into a short film", analytics_enabled=False,
+    gr.set_static_paths(paths=[ASSETS / "example", ASSETS / "Figtree.ttf"])
+    with gr.Blocks(title="Storycut · Short video maker", analytics_enabled=False,
                    delete_cache=(3600, 86400)) as demo:
-        demo.load(fn=None, js=(ROOT / "assets/editor-jobs.js").read_text(), queue=False)
+        demo.load(fn=None, js=(ASSETS / "editor-jobs.js").read_text(), queue=False)
         with gr.Row(elem_id="masthead"):
-            gr.HTML('<div class="brand"><span class="brand-mark">▰</span> storycut<span class="beta">EARLY PREVIEW</span></div>')
+            gr.HTML((ASSETS / "header.html").read_text(), apply_default_css=False, min_width=0,
+                    js_on_load="""element.querySelector('.guide').onclick = () => element.querySelector('dialog').showModal()""")
             if IS_SPACE:
-                gr.LoginButton(size="sm", scale=0)
-        gr.HTML('''<section class="intro"><p class="eyebrow">SMALL IDEA. YOUR NEXT SHORT.</p>
-            <h1>Give your ideas<br><em>a little screen time.</em></h1>
-            <p class="lede">Turn a topic into a narrated short video. Shape the story, choose a voice, and make it yours.</p>
-            <div class="steps"><span>01 &nbsp; An idea</span><b>→</b><span>02 &nbsp; Your story</span><b>→</b><span>03 &nbsp; A finished video</span></div></section>''')
+                gr.LoginButton(value="Sign in", size="sm", scale=0, min_width=0, elem_id="login")
         with gr.Tabs(selected="idea", elem_id="workspace") as tabs:
-            with gr.Tab("01 · Start with an idea", id="idea"):
-                with gr.Row(equal_height=True):
-                    with gr.Column(scale=3, min_width=340):
-                        topic = gr.Textbox(label="What is your video about?", elem_id="story-topic", placeholder="A small idea, a useful explanation, a place worth visiting…", lines=3, max_lines=5)
-                        with gr.Row():
-                            tone = gr.Dropdown(["Clear & curious", "Warm & reflective", "Punchy & upbeat"], value="Clear & curious", label="Voice of the story")
-                            seconds = gr.Radio(list(LENGTHS), value=30, label="Target length · seconds")
-                        with gr.Accordion("Add source notes · optional", open=False):
-                            notes = gr.Textbox(label="Facts you want the script to use", elem_id="source-notes", placeholder="Paste a few notes or an excerpt you have permission to use. Links alone are not fetched.", lines=4)
+            with gr.Tab("Idea", id="idea", elem_id="idea-panel"):
+                with gr.Row(elem_id="start"):
+                    with gr.Column(elem_id="brief", min_width=0):
+                        gr.HTML('<h1>Start with an idea</h1><p>Turn a topic into a narrated short video with photos and captions.</p>',
+                                apply_default_css=False, elem_classes="intro")
+                        topic = gr.Textbox(label="What is your video about?", elem_id="story-topic",
+                                           placeholder="Why does a walk in the woods feel so good?",
+                                           lines=3, max_lines=8)
+                        with gr.Accordion("Add source notes", open=False, elem_id="notes-toggle"):
+                            notes = gr.Textbox(label="Facts you want the script to use", elem_id="source-notes",
+                                               placeholder="Paste facts or an excerpt you can use. Links alone are not fetched.",
+                                               lines=4)
+                        with gr.Row(elem_classes="settings"):
+                            tone = gr.Dropdown(["Clear & curious", "Warm & reflective", "Punchy & upbeat"],
+                                               value="Clear & curious", label="Story tone", min_width=0,
+                                               filterable=False)
+                            seconds = gr.Radio(list(LENGTHS), value=30, label="Duration", min_width=0,
+                                               elem_classes="duration")
                         if not WRITER_AVAILABLE:
                             gr.Markdown(WRITER_UNAVAILABLE)
-                        write = gr.Button("Write my storyboard  →", variant="primary", size="lg", interactive=WRITER_AVAILABLE)
+                        write = gr.Button("Write my storyboard", variant="primary", size="lg",
+                                          interactive=WRITER_AVAILABLE, elem_id="write")
                         write_feedback = gr.HTML("", elem_id="storyboard-progress", elem_classes="job-feedback")
-                        example = gr.Button("Explore with an example", variant="secondary")
-                    with gr.Column(scale=2, min_width=280):
-                        gr.HTML('''<div class="idea-card"><div class="card-top"><span>YOUR MINI STUDIO</span><span>↗</span></div>
-                            <div class="film-frame"><div class="sun"></div><div class="hill hill-back"></div><div class="hill"></div><div class="play-icon">▶</div><span class="frame-caption">A fresh perspective.</span></div>
-                            <h3>A first draft.<br>Then your finishing touch.</h3><p>AI writes the script. You review every scene. We add narration, photographs, motion, and captions.</p></div>''')
-                gr.Markdown("**English narration · Portrait or landscape · Downloadable MP4**", elem_id="features")
-            with gr.Tab("02 · Shape your story", id="edit"):
-                status = gr.Markdown("Start with an idea, or load the example to explore the editor.")
+                    with gr.Column(elem_id="sample", min_width=0):
+                        with gr.Row(elem_id="sample-head"):
+                            gr.HTML('<h2>Example video</h2>', apply_default_css=False, min_width=0)
+                            example = gr.Button("Edit this example", variant="secondary", scale=0,
+                                                min_width=0, elem_id="example-button")
+                        gr.HTML((ASSETS / "preview.html").read_text(), elem_id="sample-player",
+                                apply_default_css=False, js_on_load=(ASSETS / "preview.js").read_text())
+            with gr.Tab("Storyboard", id="edit", elem_id="edit-panel"):
+                gr.HTML("<h1>Shape your story</h1>", apply_default_css=False, elem_classes="intro")
+                status = gr.Markdown("Write a storyboard from the Idea tab, load the example or fill in the scenes below.")
                 title = gr.Textbox(label="Video title", elem_id="story-title", placeholder="Your title")
                 editor = gr.Dataframe(headers=SCENE_HEADERS, elem_id="storyboard-editor",
                                       datatype="str", type="array", row_count=4,
                                       column_count=3, wrap=True, interactive=True,
                                       column_widths=["22%", "53%", "25%"], show_row_numbers=True,
-                                      label="Your storyboard · click any cell to edit", max_height=500)
-                with gr.Row():
-                    voice = gr.Dropdown(list(VOICES), value=next(iter(VOICES)), label="Narrator")
-                    aspect = gr.Radio(list(FORMATS), value=next(iter(FORMATS)), label="Video format")
-                    edit_seconds = gr.Radio(list(LENGTHS), value=30, label="Target length · seconds")
+                                      label="Your storyboard · double-click to edit", max_height=1200)
+                with gr.Row(elem_classes="settings"):
+                    voice = gr.Dropdown(list(VOICES), value=next(iter(VOICES)), label="Narrator", filterable=False)
+                    aspect = gr.Radio(list(FORMATS), value=next(iter(FORMATS)), label="Video format", scale=2)
+                    edit_seconds = gr.Radio(list(LENGTHS), value=30, label="Duration", elem_classes="duration")
                 length_status = gr.Markdown("Check the narration length to hear your script and see whether it fits.")
                 with gr.Row():
                     check = gr.Button("Check narration length", variant="secondary")
@@ -228,7 +239,7 @@ def build_app():
                     with gr.Row():
                         accept = gr.Button("Use this revision", variant="primary")
                         discard = gr.Button("Keep my current script", variant="secondary")
-                gr.Markdown("Checking narration uses no GPU. A suggested revision uses the script model and stays separate until you accept it."
+                gr.Markdown("Checking the length uses no GPU time. Revising uses the script model. You can review changes before accepting them."
                             if WRITER_AVAILABLE else WRITER_UNAVAILABLE)
                 with gr.Accordion("Use your own images · optional", open=False):
                     uploads = gr.File(label="One image for each scene, in scene order", file_count="multiple", file_types=[".jpg", ".jpeg", ".png", ".webp"], type="filepath")
@@ -246,17 +257,21 @@ def build_app():
                                  js='enabled => [{__type__: "update", visible: enabled}]')
                 if not MOTION_AVAILABLE:
                     gr.Markdown("AI motion is temporarily unavailable. You can still create photo videos.")
-                render = gr.Button("Make my video  →", variant="primary", size="lg")
+                render = gr.Button("Make my video", variant="primary", size="lg")
                 render_feedback = gr.HTML("", elem_id="video-progress", elem_classes="job-feedback")
                 gr.Markdown("Your video will fit the selected length with small pacing changes. If the script needs a substantial rewrite, we’ll flag it before rendering.")
-            with gr.Tab("03 · Watch & download", id="watch"):
-                result = gr.Markdown("Your finished video will appear here.")
-                video = gr.Video(label="Your short video", interactive=False, height=520, buttons=["download"])
-                bundle = gr.File(label="Download the full bundle · MP4 + captions + storyboard + credits", interactive=False)
-                with gr.Accordion("Images used in this video", open=False):
-                    gallery = gr.Gallery(label="Scene images", columns=4, height=230, interactive=False)
-                gr.Markdown("Keep **credits.txt** with your video when sharing Commons images. Downloads are temporary; save anything you want to keep.")
-        gr.HTML('<footer class="foot"><span>Made with open models. Finished by you.</span><span>Qwen · Kokoro · LTX-Video · Wikimedia Commons</span></footer>')
+            with gr.Tab("Export", id="watch", elem_id="watch-panel"):
+                gr.HTML("<h1>Watch and download</h1>", apply_default_css=False, elem_classes="intro")
+                result = gr.Markdown("Choose **Make my video** in the storyboard editor to create your MP4 and download bundle.")
+                back = gr.Button("Open storyboard", elem_id="return-to-edit")
+                back.click(fn=None, outputs=tabs, queue=False, js="() => ({__type__: 'update', selected: 'edit'})")
+                with gr.Column(elem_id="export-media"):
+                    video = gr.Video(label="Your short video", elem_id="export-video", interactive=False, height=520, buttons=["download"])
+                    bundle = gr.File(label="Download the full bundle · MP4 + captions + storyboard + credits", interactive=False)
+                    with gr.Accordion("Images used in this video", open=False):
+                        gallery = gr.Gallery(label="Scene images", columns=4, height=230, interactive=False)
+                    gr.Markdown("Keep **credits.txt** with your video when sharing Commons images. Save your files before the temporary downloads expire.")
+        gr.HTML((ASSETS / "footer.html").read_text(), apply_default_css=False, elem_id="app-footer")
         # Typed staging retains Gradio's normal file processing and the public API
         # response formats. No queued job writes directly to an editable field.
         with gr.Column(visible=False):
@@ -310,11 +325,11 @@ def build_app():
 if __name__ == "__main__":
     OUTPUTS.mkdir(exist_ok=True)
     theme = gr.themes.Base(primary_hue="lime", secondary_hue="slate", neutral_hue="stone",
-                           font=["Inter", "Arial", "sans-serif"], text_size="lg")
+                           font=["Figtree", "Arial", "sans-serif"], text_size="lg")
     build_app().queue(max_size=12).launch(
         server_name="0.0.0.0" if IS_SPACE else "127.0.0.1",
         server_port=int(os.getenv("PORT", "7865" if not IS_SPACE else "7860")),
-        theme=theme, css_paths=ROOT / "assets/style.css", max_file_size="15mb",
-        js=(ROOT / "assets/resize-embed.js").read_text(),
+        theme=theme, css_paths=ASSETS / "style.css", max_file_size="15mb",
+        js=(ASSETS / "resize-embed.js").read_text(),
         allowed_paths=[str(OUTPUTS)], footer_links=[], show_error=False,
     )

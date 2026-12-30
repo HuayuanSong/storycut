@@ -17,8 +17,8 @@ def check_scrolling(browser, width, height):
     try:
         page.goto(SPACE_URL, wait_until="domcontentloaded", timeout=60_000)
         app = page.frame_locator('iframe[aria-label="Space app"]')
-        app.get_by_role("button", name="Explore with an example", exact=True).click(timeout=60_000)
-        edit_tab = app.get_by_role("tab", name="02 · Shape your story")
+        app.get_by_role("button", name="Edit this example", exact=True).click(timeout=60_000)
+        edit_tab = app.get_by_role("tab", name="Storyboard")
         expect(edit_tab).to_have_attribute("aria-selected", "true")
         render = app.get_by_role("button", name="Make my video", exact=False)
 
@@ -53,8 +53,8 @@ def check_scrolling(browser, width, height):
         expect(motion).to_be_checked()
         expect(app.get_by_text("LTX-Video creates about", exact=False)).to_be_visible()
         reach_render()
-        select_tab("01 · Start with an idea")
-        select_tab("02 · Shape your story")
+        select_tab("1 Idea")
+        select_tab("2 Storyboard")
         reach_render()
         print(f"PASS {width}×{height}: editor, image uploads, motion details and tab switching")
     finally:

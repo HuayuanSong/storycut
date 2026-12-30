@@ -83,19 +83,30 @@ def check(root):
                 page.set_default_timeout(12_000)
                 page.goto(url, wait_until="domcontentloaded")
                 button = lambda name: page.get_by_role("button", name=name)
-                idea = page.get_by_role("tab", name="01 · Start with an idea")
-                edit = page.get_by_role("tab", name="02 · Shape your story")
-                watch = page.get_by_role("tab", name="03 · Watch & download")
+                idea = page.get_by_role("tab", name="Idea")
+                edit = page.get_by_role("tab", name="Storyboard")
+                watch = page.get_by_role("tab", name="Export")
                 title = page.get_by_role("textbox", name="Video title")
-                example = button("Explore with an example")
+                example = button("Edit this example")
                 check_length = button("Check narration length")
                 make = button("Make my video")
                 motion = page.get_by_role("checkbox", name="Animate images with AI")
                 file_input = page.locator('input[type="file"][multiple]').first
-                target = lambda seconds: page.get_by_role("radio", name=str(seconds), exact=True).last
+                target = lambda seconds: page.get_by_role("radio", name=f"{seconds}s", exact=True).last
 
+                # Playback uses a bundled MP4 and must never start a generation job.
+                preview = page.locator("#sample-player video")
+                expect(preview).to_have_attribute("preload", "none")
+                expect(page.locator(".timeline button")).to_have_count(len(EXAMPLE.scenes))
+                if preview.evaluate("v => !!v.canPlayType('video/mp4; codecs=\"avc1.42E01E\"')"):
+                    button("Play scene 3").click()
+                    page.wait_for_function("""() => {
+                        const v = document.querySelector('#sample-player video');
+                        return !v.paused && v.currentTime >= 14 && v.currentTime < 20 && v.controls;
+                    }""")
                 example.click()
                 expect(title).to_have_value(EXAMPLE.title)
+                page.wait_for_function("() => document.querySelector('#sample-player video')?.paused !== false")
                 page.get_by_text("Use your own images · optional", exact=True).click()
                 file_input.set_input_files([str(path) for path in images])
                 filename = page.get_by_role("cell", name=images[0].name, exact=True).first
@@ -199,9 +210,9 @@ def check(root):
                 expect(page.locator('a[href*="bundle.zip"]:visible').first).to_be_visible()
                 expect(page.get_by_text("Your video is ready.", exact=True).first).to_be_visible()
                 for scheme in ("light", "dark"):
-                    themed = browser.new_page(color_scheme=scheme)
+                    themed = browser.new_page(color_scheme=scheme, viewport={"width": 390, "height": 844})
                     themed.goto(url, wait_until="domcontentloaded")
-                    themed.get_by_role("button", name="Explore with an example").click()
+                    themed.get_by_role("button", name="Edit this example").click()
                     field = themed.get_by_role("textbox", name="Video title")
                     contrast = field.evaluate("""element => {
                         let surface = element;
@@ -215,6 +226,15 @@ def check(root):
                             .map(luminance).sort((x,y) => x-y);
                         return (b+0.05)/(a+0.05);
                     }""")
+                    viewport = themed.locator("#storyboard-editor .virtual-table-viewport")
+                    expect(viewport).to_be_visible()
+                    assert viewport.evaluate("el => el.scrollWidth <= el.clientWidth")
+                    search = themed.get_by_text(EXAMPLE.scenes[-1].visual_query, exact=True).filter(visible=True)
+                    search.dblclick()
+                    last_cell = themed.get_by_role("textbox", name="Edit cell")
+                    last_cell.fill("Birch trees")
+                    last_cell.press("Tab")
+                    expect(themed.get_by_text("Birch trees", exact=True).filter(visible=True)).to_be_visible()
                     assert contrast >= 4.5, f"{scheme} title contrast was {contrast:.2f}:1"
                     themed.close()
                 browser.close()
