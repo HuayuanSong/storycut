@@ -22,6 +22,10 @@ models:
 
 Turn a topic into an editable, narrated short video, with a Gradio interface and a small pipeline designed for Hugging Face ZeroGPU.
 
+**39-second demo** · See how Storycut turns an edited Qwen3 storyboard and four photos into *Morning in Copenhagen*, a 30-second film with Kokoro narration and captions. [Photo credits](https://github.com/HuayuanSong/storycut/blob/main/docs/morning-in-copenhagen.md)
+
+https://github.com/user-attachments/assets/7bb1408a-1797-4c23-8fd2-84b3dde648ec
+
 Write a topic, review the AI storyboard, then export a portrait or landscape MP4 with photography, gentle motion, speech, and captions. The download bundle includes the storyboard, SRT subtitles, and image credits. The example storyboard is explicitly labelled as prewritten.
 
 Choose a 30-, 45-, or 60-second target. **Check narration length** measures real speech with your selected voice and provides a listening preview. Small differences are fitted with pitch-preserving tempo changes of at most 10% and, when needed, up to 0.35 seconds of extra pause per scene. Larger mismatches stop before images or video generation. **Expand/Shorten script to fit** proposes a revision for review; **Use this revision** applies it. Your existing script remains intact until then.
